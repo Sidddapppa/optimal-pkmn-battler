@@ -11,7 +11,9 @@ const builder = @import("builder");
 const enemy_ai = builder.enemy_ai;
 const tools = builder.tools;
 
-var stdout = std.io.getStdOut().writer();
+const io = std.Io.Threaded.global_single_threaded.io();
+var stdout_file_writer = std.Io.File.stdout().writer(io, &.{});
+const stdout = &stdout_file_writer.interface;
 
 var chance = pkmn.gen1.Chance(pkmn.Rational(builder.prob_t)){ .probability = .{} };
 var options = pkmn.battle.options(
@@ -132,7 +134,7 @@ fn box_switch_transitions() !void {
 }
 
 fn exhaust_random() !void {
-    var rng = pkmn.PSRNG.init(@as(u64, @bitCast(std.time.milliTimestamp())));
+    var rng = pkmn.PSRNG.init(@as(u64, @bitCast(std.Io.Clock.real.now(io).toMilliseconds())));
     var box: [10]pkmn.gen1.helpers.Pokemon = undefined;
     var moves: [10][4]pkmn.gen1.Move = undefined;
 
@@ -295,10 +297,10 @@ fn run_transitions(battle: pkmn.gen1.Battle(pkmn.gen1.PRNG), result: pkmn.Result
 }
 
 fn run_exhaust(battle: pkmn.gen1.Battle(pkmn.gen1.PRNG), pokemon: []const pkmn.gen1.helpers.Pokemon) !u128 {
-    var box = std.ArrayList(pkmn.gen1.Pokemon).init(alloc);
-    defer box.deinit();
+    var box: std.ArrayList(pkmn.gen1.Pokemon) = .empty;
+    defer box.deinit(alloc);
     for (pokemon) |mon| {
-        try box.append(pkmn.gen1.helpers.Pokemon.init(mon));
+        try box.append(alloc, pkmn.gen1.helpers.Pokemon.init(mon));
     }
 
     var b = battle;
@@ -310,15 +312,15 @@ fn run_exhaust(battle: pkmn.gen1.Battle(pkmn.gen1.PRNG), pokemon: []const pkmn.g
         .battle = b,
         .team = .{ .Lead, .Empty, .Empty, .Empty, .Empty, .Empty },
         .result = result,
-        .transitions = std.ArrayList(*builder.DecisionNode).init(alloc),
+        .transitions = .empty,
     };
     defer builder.free_tree(root, alloc);
 
-    const start_time = @as(u64, @bitCast(std.time.milliTimestamp()));
+    const start_time = @as(u64, @bitCast(std.Io.Clock.real.now(io).toMilliseconds()));
 
     _ = try builder.exhaustive_decision_tree(root, box.items, 0, builder.ALPHA_MIN, std.math.floatMax(builder.score_t), alloc);
 
-    const end_time = @as(u64, @bitCast(std.time.milliTimestamp()));
+    const end_time = @as(u64, @bitCast(std.Io.Clock.real.now(io).toMilliseconds()));
 
     try tools.traverse_decision_tree(root, box.items, stdout, alloc);
 
@@ -328,21 +330,21 @@ fn run_exhaust(battle: pkmn.gen1.Battle(pkmn.gen1.PRNG), pokemon: []const pkmn.g
 }
 
 fn run_optimal(battle: pkmn.gen1.Battle(pkmn.gen1.PRNG), box_pokemon: []const pkmn.gen1.helpers.Pokemon) !u64 {
-    var box = std.ArrayList(pkmn.gen1.Pokemon).init(alloc);
-    defer box.deinit();
+    var box: std.ArrayList(pkmn.gen1.Pokemon) = .empty;
+    defer box.deinit(alloc);
     for (box_pokemon) |mon| {
-        try box.append(pkmn.gen1.helpers.Pokemon.init(mon));
+        try box.append(alloc, pkmn.gen1.helpers.Pokemon.init(mon));
     }
 
     var b = battle;
     const result = try b.update(pkmn.Choice{}, pkmn.Choice{}, &options);
 
-    const start_time = @as(u64, @bitCast(std.time.milliTimestamp()));
+    const start_time = @as(u64, @bitCast(std.Io.Clock.real.now(io).toMilliseconds()));
 
     const root: *builder.DecisionNode = try builder.optimal_decision_tree(b, result, box.items, true, alloc);
     defer builder.free_tree(root, alloc);
 
-    const end_time = @as(u64, @bitCast(std.time.milliTimestamp()));
+    const end_time = @as(u64, @bitCast(std.Io.Clock.real.now(io).toMilliseconds()));
 
     try builder.tools.traverse_decision_tree(root, box.items, stdout, alloc);
 

@@ -36,8 +36,8 @@ pub fn pick_choice(curr_node: *builder.DecisionNode, turns_on_field: u8, out: []
         return 1;
     }
 
-    var choice_datas = std.ArrayList(ChoiceData).init(alloc);
-    defer choice_datas.deinit();
+    var choice_datas: std.ArrayList(ChoiceData) = .empty;
+    defer choice_datas.deinit(alloc);
 
     // Switches are only possible when enemy's active pokemon is dead
     if (enemy_side.stored().hp != 0) {
@@ -59,7 +59,7 @@ pub fn pick_choice(curr_node: *builder.DecisionNode, turns_on_field: u8, out: []
                 if (priority < min_priority) {
                     min_priority = priority;
                 }
-                choice_datas.append(.{
+                choice_datas.append(alloc, .{
                     .choice = choice,
                     .priority = priority,
                 }) catch continue;

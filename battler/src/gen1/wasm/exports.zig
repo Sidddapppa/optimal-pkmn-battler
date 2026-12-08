@@ -81,17 +81,17 @@ export fn test_memory() errors.error_t {
 
 export fn init() errors.error_t {
     import_alloc = import_arena.allocator();
-    box = std.ArrayList(pkmn.gen1.Pokemon).init(std.heap.wasm_allocator);
-    player_imports = std.ArrayList(import.PokemonImport).init(std.heap.wasm_allocator);
-    enemy_imports = std.ArrayList(import.PokemonImport).init(std.heap.wasm_allocator);
+    box = .empty;
+    player_imports = .empty;
+    enemy_imports = .empty;
     return 0;
 }
 
 export fn clear() errors.error_t {
     _ = import_arena.reset(.free_all);
-    box.clearAndFree();
-    player_imports.clearAndFree();
-    enemy_imports.clearAndFree();
+    box.clearAndFree(std.heap.wasm_allocator);
+    player_imports.clearAndFree(std.heap.wasm_allocator);
+    enemy_imports.clearAndFree(std.heap.wasm_allocator);
     return 0;
 }
 
@@ -105,14 +105,14 @@ export fn generateOptimizedDecisionTree() errors.error_t {
     const lead: u8 = @intCast(args[0].Uint32);
 
     if (decision_tree_instance) |foo| builder.free_tree(foo, tree_gen_alloc);
-    box.clearAndFree();
+    box.clearAndFree(std.heap.wasm_allocator);
     _ = tree_prep_arena.reset(.free_all);
     tree_prep_alloc = tree_prep_arena.allocator();
 
     var lead_pokemon: pkmn.gen1.helpers.Pokemon = undefined;
-    var enemy_team = std.ArrayList(pkmn.gen1.helpers.Pokemon).init(tree_prep_alloc);
+    var enemy_team: std.ArrayList(pkmn.gen1.helpers.Pokemon) = .empty;
 
-    var all_moves = std.ArrayList(pkmn.gen1.Move).init(tree_prep_alloc);
+    var all_moves: std.ArrayList(pkmn.gen1.Move) = .empty;
 
     var move_end_index: usize = 0;
     for (player_imports.items, 0..) |player_import, i| {
@@ -120,7 +120,7 @@ export fn generateOptimizedDecisionTree() errors.error_t {
             const move_start_index: usize = move_end_index;
             for (player_import.moves) |move_str| {
                 if (import.convert_move(move_str)) |move| {
-                    all_moves.append(move) catch |err| return errors.to_value(err);
+                    all_moves.append(tree_prep_alloc, move) catch |err| return errors.to_value(err);
                     move_end_index += 1;
                 }
             }
@@ -137,7 +137,7 @@ export fn generateOptimizedDecisionTree() errors.error_t {
                     },
                 };
             } else {
-                box.append(pkmn.gen1.helpers.Pokemon.init(.{
+                box.append(std.heap.wasm_allocator, pkmn.gen1.helpers.Pokemon.init(.{
                     .species = valid_species,
                     .moves = all_moves.items[move_start_index..move_end_index],
                     .dvs = pkmn.gen1.DVs{
@@ -156,12 +156,12 @@ export fn generateOptimizedDecisionTree() errors.error_t {
             const move_start_index: usize = move_end_index;
             for (enemy_import.moves) |move_str| {
                 if (import.convert_move(move_str)) |move| {
-                    all_moves.append(move) catch |err| return errors.to_value(err);
+                    all_moves.append(tree_prep_alloc, move) catch |err| return errors.to_value(err);
                     move_end_index += 1;
                 }
             }
 
-            enemy_team.append(.{
+            enemy_team.append(tree_prep_alloc, .{
                 .species = valid_species,
                 .moves = all_moves.items[move_start_index..move_end_index],
                 .dvs = pkmn.gen1.DVs{
@@ -179,7 +179,7 @@ export fn generateOptimizedDecisionTree() errors.error_t {
     }
 
     var prng = std.Random.DefaultPrng.init(seed);
-    var battle = pkmn.gen1.helpers.Battle.init(prng.random().int(u64), &.{lead_pokemon}, enemy_team.toOwnedSlice() catch |err| return errors.to_value(err));
+    var battle = pkmn.gen1.helpers.Battle.init(prng.random().int(u64), &.{lead_pokemon}, enemy_team.toOwnedSlice(tree_prep_alloc) catch |err| return errors.to_value(err));
 
     var chance = pkmn.gen1.Chance(pkmn.Rational(u128)){ .probability = .{} };
     var calc = pkmn.gen1.Calc{};
@@ -223,24 +223,24 @@ export fn getTreeData() errors.error_t {
 }
 
 fn fetch_tree_data(node: *const builder.DecisionNode, alloc: std.mem.Allocator) ![]WASMArg {
-    var ret_vals = std.ArrayList(memory.WASMArg).init(alloc);
+    var ret_vals: std.ArrayList(memory.WASMArg) = .empty;
     // Score
-    try ret_vals.append(WASMArg{ .Int32 = node.score });
+    try ret_vals.append(alloc, WASMArg{ .Int32 = @intFromFloat(node.score) });
     // Result
-    try ret_vals.append(WASMArg{ .string = @tagName(node.result.type) });
+    try ret_vals.append(alloc, WASMArg{ .string = @tagName(node.result.type) });
     // Player Lead Name
-    try ret_vals.append(WASMArg{ .string = @tagName(node.battle.side(.P1).stored().species) });
+    try ret_vals.append(alloc, WASMArg{ .string = @tagName(node.battle.side(.P1).stored().species) });
     // Player Lead HP
-    try ret_vals.append(WASMArg{ .Uint32 = node.battle.side(.P1).stored().hp });
+    try ret_vals.append(alloc, WASMArg{ .Uint32 = node.battle.side(.P1).stored().hp });
     // Player Choice
-    try ret_vals.append(WASMArg{ .string = tools.fetch_choice(node, 0) });
+    try ret_vals.append(alloc, WASMArg{ .string = tools.fetch_choice(node, 0) });
     // Enemy Lead Name
-    try ret_vals.append(WASMArg{ .string = @tagName(node.battle.side(.P2).stored().species) });
+    try ret_vals.append(alloc, WASMArg{ .string = @tagName(node.battle.side(.P2).stored().species) });
     // Enemy Lead HP
-    try ret_vals.append(WASMArg{ .Uint32 = node.battle.side(.P2).stored().hp });
+    try ret_vals.append(alloc, WASMArg{ .Uint32 = node.battle.side(.P2).stored().hp });
     // Enemy Choice
-    try ret_vals.append(WASMArg{ .string = tools.fetch_choice(node, 1) });
-    return ret_vals.toOwnedSlice();
+    try ret_vals.append(alloc, WASMArg{ .string = tools.fetch_choice(node, 1) });
+    return ret_vals.toOwnedSlice(alloc);
 }
 
 // Player Encoding:
@@ -259,9 +259,9 @@ export fn importPokemon() errors.error_t {
         .{ .allocate = .alloc_always },
     ) catch |err| return errors.to_value(err);
     if (player == 1) {
-        player_imports.append(parsed.value) catch |err| return errors.to_value(err);
+        player_imports.append(std.heap.wasm_allocator, parsed.value) catch |err| return errors.to_value(err);
     } else if (player == 0) {
-        enemy_imports.append(parsed.value) catch |err| return errors.to_value(err);
+        enemy_imports.append(std.heap.wasm_allocator, parsed.value) catch |err| return errors.to_value(err);
     }
     return 0;
 }

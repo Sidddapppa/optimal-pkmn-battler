@@ -154,15 +154,15 @@ pub fn status_details(mon: *const pkmn.gen1.Pokemon, writer: anytype) !void {
 
 pub fn volatile_details(mon: *const pkmn.gen1.ActivePokemon, writer: anytype) !void {
     try writer.writeAll("Volatiles - ");
-    inline for (std.meta.fields(pkmn.gen1.Volatiles)) |v| {
-        switch (@FieldType(pkmn.gen1.Volatiles, v.name)) {
+    inline for (@typeInfo(pkmn.gen1.Volatiles).@"struct".field_names) |v_name| {
+        switch (@FieldType(pkmn.gen1.Volatiles, v_name)) {
             bool => {
-                const value: bool = @field(mon.volatiles, v.name);
-                if (value) try writer.print("{s}, ", .{v.name});
+                const value: bool = @field(mon.volatiles, v_name);
+                if (value) try writer.print("{s}, ", .{v_name});
             },
             else => {
-                const value: u16 = @intCast(@field(mon.volatiles, v.name));
-                if (value > 0) try writer.print("{s}: {}, ", .{ v.name, value });
+                const value: u16 = @intCast(@field(mon.volatiles, v_name));
+                if (value > 0) try writer.print("{s}: {}, ", .{ v_name, value });
             },
         }
     }
@@ -206,7 +206,7 @@ pub fn traverse_decision_tree(
     var curr_node = start_node;
     while (true) {
         // Spacing between node selections
-        try writer.writeAll("-" ** 30);
+        try writer.writeAll(&@as([30]u8, @splat('-')));
         try writer.writeAll("\n");
 
         for (curr_node.team) |team_mem| {
@@ -224,7 +224,7 @@ pub fn traverse_decision_tree(
         // Displays possible moves/switches as well as traversing to previous nodes/quitting
         try writer.writeAll("Select one of the following choices: \n");
         try writer.writeAll("T ID |         P Choice |         E Choice |       Score |         Probability | Next # of Transitions | Actions\n");
-        try writer.writeAll("-" ** 100);
+        try writer.writeAll(&@as([100]u8, @splat('-')));
         try writer.writeAll("\n");
 
         std.mem.sort(*builder.DecisionNode, curr_node.transitions.items, {}, builder.compare_score);
@@ -256,8 +256,9 @@ pub fn traverse_decision_tree(
 
         // Takes a single character (u8) for processing next node to follow
         var input_buf: [10]u8 = undefined;
-        const reader = std.io.getStdIn().reader();
-        if (try reader.readUntilDelimiterOrEof(input_buf[0..], '\n')) |user_input| {
+        var stdin_reader = std.Io.File.stdin().reader(std.Io.Threaded.global_single_threaded.io(), &input_buf);
+        const reader = &stdin_reader.interface;
+        if (try reader.takeDelimiter('\n')) |user_input| {
             if (user_input.len == @as(usize, 0)) {
                 try writer.writeAll("Invalid input!\n");
                 break;
@@ -415,7 +416,8 @@ test "linked list ops" {
     try list.prepend(-10);
     assert(list.count() == 4);
 
-    try list.print_nodes(std.io.getStdErr().writer());
+    var stderr_writer = std.Io.File.stderr().writer(std.Io.Threaded.global_single_threaded.io(), &.{});
+    try list.print_nodes(&stderr_writer.interface);
 
     list.deinit();
 }

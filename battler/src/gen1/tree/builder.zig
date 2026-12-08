@@ -81,38 +81,38 @@ pub fn optimal_decision_tree(
         .battle = starting_battle,
         .team = .{ .Lead, .Empty, .Empty, .Empty, .Empty, .Empty },
         .result = starting_result,
-        .transitions = std.ArrayList(*DecisionNode).init(alloc),
+        .transitions = .empty,
     };
-    var scoring_nodes = std.ArrayList(*DecisionNode).init(alloc);
-    var scored_nodes = std.ArrayList(*DecisionNode).init(alloc);
-    defer scoring_nodes.deinit();
-    defer scored_nodes.deinit();
+    var scoring_nodes: std.ArrayList(*DecisionNode) = .empty;
+    var scored_nodes: std.ArrayList(*DecisionNode) = .empty;
+    defer scoring_nodes.deinit(alloc);
+    defer scored_nodes.deinit(alloc);
 
-    try scoring_nodes.append(root);
+    try scoring_nodes.append(alloc, root);
 
     var level: u16 = 1;
     print("Level | # of Nodes\n", .{});
     while (level < MAX_TURNLEVEL) {
         print("{:>5}   {:>10}\n", .{ level, count_nodes(root) });
         if (threaded) {
-            var pool: std.Thread.Pool = undefined;
-            var wg = std.Thread.WaitGroup{};
-            try pool.init(std.Thread.Pool.Options{ .allocator = alloc, .n_jobs = 5 });
-            defer pool.deinit();
+            var threaded_io: std.Io.Threaded = .init(alloc, .{ .async_limit = .limited(5) });
+            defer threaded_io.deinit();
+            const io = threaded_io.io();
+            var group: std.Io.Group = .init;
 
             // Extend leaves of scoring_nodes to maximize level for scoring
             for (scoring_nodes.items) |scoring_node| {
                 if (scoring_node.result.type == .None) {
-                    pool.spawnWg(&wg, ts_exhaustive_decision_tree, .{
+                    group.async(io, ts_exhaustive_decision_tree, .{
                         scoring_node,
                         box,
                         alloc,
                     });
                 }
 
-                try scored_nodes.append(scoring_node);
+                try scored_nodes.append(alloc, scoring_node);
             }
-            pool.waitAndWork(&wg);
+            try group.await(io);
         } else {
             for (scoring_nodes.items) |scoring_node| {
                 if (scoring_node.result.type == .None) {
@@ -126,7 +126,7 @@ pub fn optimal_decision_tree(
                     );
                 }
 
-                try scored_nodes.append(scoring_node);
+                try scored_nodes.append(alloc, scoring_node);
             }
             print("\n", .{});
         }
@@ -157,7 +157,7 @@ pub fn optimal_decision_tree(
         // Save chlidren of scored_nodes as next scoring_nodes
         for (scored_nodes.items) |scored_node| {
             for (scored_node.transitions.items) |next_node| {
-                try scoring_nodes.append(next_node);
+                try scoring_nodes.append(alloc, next_node);
             }
         }
         scored_nodes.clearRetainingCapacity();
@@ -216,7 +216,7 @@ pub fn exhaustive_decision_tree(
         for (player_valid_choices) |player_choice| {
             // TODO Check alpha/beta prior to transition creation to optimize further
             const new_updates = try transitions(curr_node.battle, player_choice, enemy_choice, curr_node.chance.durations, alloc);
-            try curr_node.transitions.ensureTotalCapacity(new_updates.len);
+            try curr_node.transitions.ensureTotalCapacity(alloc, new_updates.len);
             for (new_updates) |new_update| {
                 if (alpha < beta or !PRUNING) {
                     const child_node: *DecisionNode = try alloc.create(DecisionNode);
@@ -227,7 +227,7 @@ pub fn exhaustive_decision_tree(
                         .team = curr_node.team,
                         .result = new_update.result,
                         .probability = curr_node.probability + @log(new_update.probability),
-                        .transitions = std.ArrayList(*DecisionNode).init(alloc),
+                        .transitions = .empty,
                         .choices = .{ player_choice, enemy_choice },
                         .chance = .{
                             .actions = new_update.actions,
@@ -236,7 +236,7 @@ pub fn exhaustive_decision_tree(
                     };
                     child_node.score = try scorer.score_node(child_node, box);
 
-                    try curr_node.transitions.append(child_node);
+                    try curr_node.transitions.append(alloc, child_node);
                     node_count += 1;
 
                     const candidates = try exhaustive_decision_tree(
@@ -276,7 +276,7 @@ pub fn exhaustive_decision_tree(
                         new_team[new_member_slot] = TeamSlotState{ .Filled = @intCast(box_index) };
 
                         const new_updates = try transitions(next_battle, switch_choice, enemy_choice, curr_node.chance.durations, alloc);
-                        try curr_node.transitions.ensureTotalCapacity(new_updates.len);
+                        try curr_node.transitions.ensureTotalCapacity(alloc, new_updates.len);
                         for (new_updates) |new_update| {
                             if (alpha < beta or !PRUNING) {
                                 const child_node: *DecisionNode = try alloc.create(DecisionNode);
@@ -287,7 +287,7 @@ pub fn exhaustive_decision_tree(
                                     .team = new_team,
                                     .result = new_update.result,
                                     .probability = curr_node.probability + @log(new_update.probability),
-                                    .transitions = std.ArrayList(*DecisionNode).init(alloc),
+                                    .transitions = .empty,
                                     .choices = .{ switch_choice, enemy_choice },
                                     .chance = .{
                                         .actions = new_update.actions,
@@ -296,7 +296,7 @@ pub fn exhaustive_decision_tree(
                                 };
                                 child_node.score = try scorer.score_node(child_node, box);
 
-                                try curr_node.transitions.append(child_node);
+                                try curr_node.transitions.append(alloc, child_node);
                                 node_count += 1;
 
                                 const candidates = try exhaustive_decision_tree(
@@ -346,10 +346,10 @@ pub fn transitions(
 ) ![]Update {
     const Rolls = pkmn.gen1.calc.Rolls;
 
-    var updates = std.ArrayList(Update).init(alloc);
-    var frontier = std.ArrayList(pkmn.gen1.chance.Actions).init(alloc);
-    errdefer updates.deinit();
-    defer frontier.deinit();
+    var updates: std.ArrayList(Update) = .empty;
+    var frontier: std.ArrayList(pkmn.gen1.chance.Actions) = .empty;
+    errdefer updates.deinit(alloc);
+    defer frontier.deinit(alloc);
 
     var opts = pkmn.battle.options(
         pkmn.protocol.NULL,
@@ -363,7 +363,7 @@ pub fn transitions(
     const p1 = b.side(.P1);
     const p2 = b.side(.P2);
 
-    try frontier.append(opts.chance.actions);
+    try frontier.append(alloc, opts.chance.actions);
 
     // Hash actions to remove duplicates
     var actions_map = std.AutoHashMap(pkmn.gen1.chance.Actions, u1).init(alloc);
@@ -425,7 +425,7 @@ pub fn transitions(
             a.p1.damage = @intCast(p1_dmg.min);
             
             var p2_dmg = Rolls.damage(f.p2, p2_hit);
-            const p2_min: u9 = p2_dmg.min;
+            const p2_min: usize = p2_dmg.min;
 
             if (p2_hit == .true and p2_dmg.min == 0) continue;
 
@@ -447,7 +447,7 @@ pub fn transitions(
                     _ = old;
                 } else {
                     q.reduce();
-                    try updates.append(.{
+                    try updates.append(alloc, .{
                         .battle = b,
                         .actions = a,
                         .durations = opts.chance.durations,
@@ -456,11 +456,11 @@ pub fn transitions(
                     });
                 }
 
-                const p1_max: u9 = if (p2_dmg.min != p2_min)
+                const p1_max: usize = if (p2_dmg.min != p2_min)
                     p1_dmg.min
                 else
                     Rolls.coalesce(.P1, @as(u8, @intCast(p1_dmg.min)), summaries, true);
-                const p2_max: u9 =
+                const p2_max: usize =
                     Rolls.coalesce(.P2, @as(u8, @intCast(p2_dmg.min)), summaries, true);
 
                 if (opts.chance.actions.matches(f)) {
@@ -471,7 +471,7 @@ pub fn transitions(
                     }
                 } else {
                     if (!opts.chance.actions.matchesAny(frontier.items, i)) {
-                        try frontier.append(opts.chance.actions);
+                        try frontier.append(alloc, opts.chance.actions);
                     }
                 }
 
@@ -486,7 +486,7 @@ pub fn transitions(
 
     }}
     
-    return updates.toOwnedSlice();
+    return updates.toOwnedSlice(alloc);
 }
 
 pub fn find_empty_slot(team: []TeamSlotState) ?usize {
@@ -543,6 +543,6 @@ pub fn free_tree(curr_node: *DecisionNode, alloc: std.mem.Allocator) void {
     for (curr_node.transitions.items) |next_node| {
         free_tree(next_node, alloc);
     }
-    curr_node.transitions.deinit();
+    curr_node.transitions.deinit(alloc);
     alloc.destroy(curr_node);
 }

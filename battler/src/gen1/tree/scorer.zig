@@ -169,13 +169,13 @@ fn volatiles(battle: *const pkmn.gen1.Battle(pkmn.gen1.PRNG), box: []const pkmn.
 
     var score_sum: score_t = 0;
 
-    inline for (std.meta.fields(pkmn.gen1.Volatiles)) |v| {
-        switch (@FieldType(pkmn.gen1.Volatiles, v.name)) {
+    inline for (@typeInfo(pkmn.gen1.Volatiles).@"struct".field_names) |v_name| {
+        switch (@FieldType(pkmn.gen1.Volatiles, v_name)) {
             bool => {
-                const value: bool = @field(active.volatiles, v.name);
+                const value: bool = @field(active.volatiles, v_name);
                 if (value) {
                     if (player) {
-                        switch (std.meta.stringToEnum(Volatiles, v.name) orelse .None) {
+                        switch (std.meta.stringToEnum(Volatiles, v_name) orelse .None) {
                             .Bide => score_sum += -100,
                             .Thrashing => score_sum += -500,
                             .MultiHit => score_sum += 0,
@@ -197,7 +197,7 @@ fn volatiles(battle: *const pkmn.gen1.Battle(pkmn.gen1.PRNG), box: []const pkmn.
                             else => score_sum += 0,
                         }
                     } else {
-                        switch (std.meta.stringToEnum(Volatiles, v.name) orelse .None) {
+                        switch (std.meta.stringToEnum(Volatiles, v_name) orelse .None) {
                             .Bide => score_sum += 500,
                             .Thrashing => score_sum += 100, // Depends on the move its thrashing on
                             .MultiHit => score_sum += 0,
@@ -223,9 +223,9 @@ fn volatiles(battle: *const pkmn.gen1.Battle(pkmn.gen1.PRNG), box: []const pkmn.
             },
             else => {
                 // Cast all non-bool fields to u16 (largest integer field)
-                const value: score_t = @as(score_t, @floatFromInt(@field(active.volatiles, v.name)));
+                const value: score_t = @as(score_t, @floatFromInt(@field(active.volatiles, v_name)));
                 if (player) {
-                    switch (std.meta.stringToEnum(Volatiles, v.name) orelse .None) {
+                    switch (std.meta.stringToEnum(Volatiles, v_name) orelse .None) {
                         .confusion => score_sum += value * 100,
                         .attacks => score_sum += value * 100,
                         .state => score_sum += 0,
@@ -237,7 +237,7 @@ fn volatiles(battle: *const pkmn.gen1.Battle(pkmn.gen1.PRNG), box: []const pkmn.
                         else => score_sum += 0,
                     }
                 } else {
-                    switch (std.meta.stringToEnum(Volatiles, v.name) orelse .None) {
+                    switch (std.meta.stringToEnum(Volatiles, v_name) orelse .None) {
                         .confusion => score_sum += value * 100,
                         .attacks => score_sum += value * 100,
                         .state => score_sum += 0,
