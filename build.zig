@@ -22,6 +22,43 @@ pub fn build(b: *std.Build) !void {
     });
     const zigraph_mod = zigraph_dep.module("zigraph");
 
+    // --- Embedded @pkmn/sim via QuickJS-NG ---
+    const quickjs_dep = b.dependency("quickjs_ng", .{});
+    const pkmn_sim_mod = b.addModule("pkmn_sim", .{
+        .root_source_file = b.path("src/sim/sim.zig"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+    });
+    pkmn_sim_mod.addIncludePath(quickjs_dep.path("."));
+    pkmn_sim_mod.addIncludePath(b.path("src/sim"));
+    const qjs_c_flags = &[_][]const u8{
+        "-std=gnu11",
+        "-D_GNU_SOURCE",
+        "-DQUICKJS_NG_BUILD",
+        "-funsigned-char",
+        "-Wno-implicit-fallthrough",
+        "-Wno-sign-compare",
+        "-Wno-missing-field-initializers",
+        "-Wno-unused-parameter",
+        "-Wno-unused-but-set-variable",
+        "-Wno-unused-result",
+    };
+    pkmn_sim_mod.addCSourceFiles(.{
+        .root = quickjs_dep.path("."),
+        .files = &.{
+            "dtoa.c",
+            "libregexp.c",
+            "libunicode.c",
+            "quickjs.c",
+        },
+        .flags = qjs_c_flags,
+    });
+    pkmn_sim_mod.addCSourceFile(.{
+        .file = b.path("src/sim/qjs_shim.c"),
+        .flags = qjs_c_flags,
+    });
+
     // --- Core Battler Modules ---
     const tree_source = b.fmt("src/{s}/tree/builder.zig", .{generation});
     const builder_mod = b.createModule(.{
@@ -78,6 +115,7 @@ pub fn build(b: *std.Build) !void {
             .optimize = optimize,
             .imports = &.{
                 .{ .name = "pkmn", .module = pkmn_mod },
+                .{ .name = "pkmn_sim", .module = pkmn_sim_mod },
                 .{ .name = "builder", .module = builder_mod },
                 .{ .name = "battler_import", .module = battler_import_mod },
                 .{ .name = "battler_graph", .module = battler_graph_mod },
@@ -104,6 +142,7 @@ pub fn build(b: *std.Build) !void {
             .target = target,
             .imports = &.{
                 .{ .name = "pkmn", .module = pkmn_mod },
+                .{ .name = "pkmn_sim", .module = pkmn_sim_mod },
                 .{ .name = "builder", .module = builder_mod },
             },
         }),
@@ -122,7 +161,14 @@ pub fn build(b: *std.Build) !void {
     const graph_unit_tests = b.addTest(.{
         .root_module = battler_graph_mod,
     });
-    const unit_test_step = b.step("unit-test", "Run unit tests for import and SVG graph generation");
+    const sim_unit_tests = b.addTest(.{
+        .root_module = pkmn_sim_mod,
+    });
+    const sim_test_step = b.step("sim-test", "Run embedded @pkmn/sim QuickJS unit tests");
+    sim_test_step.dependOn(&b.addRunArtifact(sim_unit_tests).step);
+
+    const unit_test_step = b.step("unit-test", "Run unit tests for import, SVG graph, and embedded @pkmn/sim");
     unit_test_step.dependOn(&b.addRunArtifact(import_unit_tests).step);
     unit_test_step.dependOn(&b.addRunArtifact(graph_unit_tests).step);
+    unit_test_step.dependOn(&b.addRunArtifact(sim_unit_tests).step);
 }

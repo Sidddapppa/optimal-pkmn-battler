@@ -14,5 +14,9 @@
             .url = "git+https://github.com/AshutoshMahala/zigraph.git#21286fd65cce943892c0fc5eaa0fac690c4a4052",
             .hash = "zigraph-0.3.0-97L_ezpIFABUl8L4x2Lg-wTB4YErZyzNqORK7OPjKFAO",
         },
+        .quickjs_ng = .{
+            .url = "git+https://github.com/quickjs-ng/quickjs.git#6ec23107805f2bec02cd06d70eceee037c6095b9",
+            .hash = "N-V-__8AADdPRgDNTKmZ8cyUirJw_xRiJhnb5cMqvwX6pJDA",
+        },
     },
 }

@@ -8,17 +8,17 @@ const Move = pkmn.gen1.Move;
 pub const PokemonImport = struct {
     species: []const u8,
     dvs: struct { // Can't parse a JSON with less than 8 bits SMH
-        atk: u16 = 15,
-        def: u16 = 15,
-        spc: u16 = 15,
-        spe: u16 = 15,
+        atk: u16 = 0,
+        def: u16 = 0,
+        spc: u16 = 0,
+        spe: u16 = 0,
     } = .{},
     exp: struct {
-        hp: u16 = 0xFFFF,
-        atk: u16 = 0xFFFF,
-        def: u16 = 0xFFFF,
-        spc: u16 = 0xFFFF,
-        spe: u16 = 0xFFFF,
+        hp:  u16 = 0x0,
+        atk: u16 = 0x0,
+        def: u16 = 0x0,
+        spc: u16 = 0x0,
+        spe: u16 = 0x0,
     } = .{},
     moves: [4][]const u8 = .{ "", "", "", "" },
 };

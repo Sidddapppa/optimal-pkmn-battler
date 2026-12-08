@@ -2,3 +2,4 @@
 zig-out/
 training-data/
 zig-pkg/
+dist/
