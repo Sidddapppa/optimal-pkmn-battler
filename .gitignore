@@ -1,4 +1,4 @@
-battler/.zig-cache/
-battler/zig-out/
-battler/training-data/
-battler/zig-pkg
+.zig-cache/
+zig-out/
+training-data/
+zig-pkg/

@@ -1,0 +1,27 @@
+pub const BoxProps = struct {
+    mons: []const state.BoxMonView = &.{},
+    box_type: []const u8 = "player",
+};
+
+pub fn Box(allocator: zx.Allocator, props: BoxProps) zx.Component {
+    return (
+        <div @allocator={allocator}>
+            <h3>Box</h3>
+            <div class="box-container">
+                {for (props.mons, 0..) |mon, i| (
+                    <img
+                        class="box-mon"
+                        id={std.fmt.allocPrint(allocator, "{s}-{d}", .{ props.box_type, i }) catch ""}
+                        src={mon.sprite_path}
+                        alt={mon.species}
+                        title={mon.species}
+                    />
+                )}
+            </div>
+        </div>
+    );
+}
+
+const std = @import("std");
+const zx = @import("zx");
+const state = @import("battler_state");

@@ -1,0 +1,42 @@
+const gen1_types = [_][]const u8{
+    "Normal",
+    "Fire",
+    "Water",
+    "Electric",
+    "Grass",
+    "Ice",
+    "Fighting",
+    "Poison",
+    "Ground",
+    "Flying",
+    "Psychic",
+    "Bug",
+    "Rock",
+    "Ghost",
+    "Dragon",
+};
+
+pub fn Editor(allocator: zx.Allocator) zx.Component {
+    return (
+        <div @allocator={allocator}>
+            <h3>Editor</h3>
+            <div class="types">
+                <b>Type:</b>
+                <select class="type">
+                    <option value="None">-</option>
+                    {for (gen1_types) |t| (
+                        <option value={t}>{t}</option>
+                    )}
+                </select>
+                <select class="type">
+                    <option value="None">-</option>
+                    {for (gen1_types) |t| (
+                        <option value={t}>{t}</option>
+                    )}
+                </select>
+            </div>
+        </div>
+    );
+}
+
+const zx = @import("zx");

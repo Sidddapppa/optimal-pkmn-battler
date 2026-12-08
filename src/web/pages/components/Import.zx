@@ -1,0 +1,51 @@
+pub const ImportProps = struct {
+    player_format: []const u8 = "Normal",
+    enemy_format: []const u8 = "Normal",
+    player_raw: []const u8 = "",
+    enemy_raw: []const u8 = "",
+    invalid_player: []const []const u8 = &.{},
+    invalid_enemy: []const []const u8 = &.{},
+};
+
+pub fn Import(allocator: zx.Allocator, props: ImportProps) zx.Component {
+    return (
+        <div @allocator={allocator}>
+            <h3>Import</h3>
+            <form method="POST" action="/">
+                <input type="hidden" name="intent" value="import" />
+                <div class="imports">
+                    <select class="format-selector" name="playerFormat">
+                        <option value="Normal" selected={std.mem.eql(u8, props.player_format, "Normal")}>Normal</option>
+                        <option value="Packed" selected={std.mem.eql(u8, props.player_format, "Packed")}>Packed</option>
+                        <option value="JSON" selected={std.mem.eql(u8, props.player_format, "JSON")}>JSON</option>
+                    </select>
+                    <select class="format-selector" name="enemyFormat">
+                        <option value="Normal" selected={std.mem.eql(u8, props.enemy_format, "Normal")}>Normal</option>
+                        <option value="Packed" selected={std.mem.eql(u8, props.enemy_format, "Packed")}>Packed</option>
+                        <option value="JSON" selected={std.mem.eql(u8, props.enemy_format, "JSON")}>JSON</option>
+                    </select>
+                    <textarea class="import-input" name="playerImport">{props.player_raw}</textarea>
+                    <textarea class="import-input" name="enemyImport">{props.enemy_raw}</textarea>
+                </div>
+                <input type="submit" value="Import Boxes" />
+            </form>
+            <div class="invalid-import">
+                {for (props.invalid_player) |species| (
+                    <div>
+                        <span class="invalid-import">{species} is not within this generation!</span>
+                    </div>
+                )}
+            </div>
+            <div class="invalid-import">
+                {for (props.invalid_enemy) |species| (
+                    <div>
+                        <span class="invalid-import">{species} is not within this generation!</span>
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}
+
+const std = @import("std");
+const zx = @import("zx");

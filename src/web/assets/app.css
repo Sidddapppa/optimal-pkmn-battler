@@ -1,0 +1,192 @@
+:root {
+  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+
+  color-scheme: light dark;
+  color: rgba(255, 255, 255, 0.87);
+  background-color: #242424;
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+a {
+  font-weight: 500;
+  color: #646cff;
+  text-decoration: inherit;
+}
+a:hover {
+  color: #535bf2;
+}
+
+body {
+  margin: 0;
+  display: flex;
+  place-items: center;
+  min-width: 320px;
+  min-height: 100vh;
+}
+
+h1 {
+  font-size: 3.2em;
+  line-height: 1.1;
+}
+
+.card {
+  padding: 2em;
+}
+
+#app {
+  margin: 0 auto;
+  padding-left: 1.5rem;
+  padding-right: 1.5rem;
+}
+
+button {
+  border-radius: 8px;
+  border: 1px solid transparent;
+  padding: 0.6em 1.2em;
+  font-size: 1em;
+  font-weight: 500;
+  font-family: inherit;
+  background-color: #1a1a1a;
+  cursor: pointer;
+  transition: border-color 0.25s;
+}
+button:hover {
+  border-color: #646cff;
+}
+button:focus,
+button:focus-visible {
+  outline: 4px auto -webkit-focus-ring-color;
+}
+
+/* Main dashboard layout (migrated from App.svelte) */
+.container {
+  display: grid;
+  grid-template-columns: repeat(3, fit-content(100%));
+  grid-template-rows: repeat(2, fit-content(100%));
+  padding-top: 3em;
+  padding-inline: 3em;
+  grid-column-gap: 3em;
+  grid-row-gap: 3em;
+}
+
+.decision-tree {
+  grid-area: 1 / 3 / 3 / 4;
+}
+
+.boxes {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  grid-column-gap: 1em;
+}
+
+/* Import component (migrated from Import.svelte) */
+.imports {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows: repeat(2, fit-content(100%));
+  grid-column-gap: 1em;
+  grid-row-gap: 0em;
+}
+
+.format-selector {
+  width: 5em;
+  height: 2em;
+}
+
+.import-input {
+  width: 10em;
+  height: 20em;
+}
+
+.invalid-import {
+  color: red;
+  font-size: 0.75em;
+}
+
+/* Box component (migrated from Box.svelte) */
+.box-container {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: fit-content(100%);
+  grid-row-gap: 1em;
+  overflow-x: hidden;
+  height: 30em;
+  width: 20em;
+  background-image: url("/backgrounds/beach.png");
+  background-size: cover;
+  border: 2px solid white;
+}
+
+.box-mon {
+  mix-blend-mode: multiply;
+  background-color: red;
+}
+
+/* Editor component (migrated from Editor.svelte) */
+.types {
+  display: flex;
+  flex-direction: row;
+  column-gap: 10px;
+  max-height: 50px;
+}
+
+/* DecisionGraph component (migrated from DecisionGraph.svelte) */
+.generate-settings {
+  display: grid;
+  grid-template-columns: repeat(2, fit-content(100%));
+  grid-template-rows: repeat(2, fit-content(100%));
+  grid-column-gap: 1em;
+  grid-row-gap: 1em;
+}
+
+.button {
+  width: 10em;
+  height: 2em;
+}
+
+.status {
+  color: lightgreen;
+  width: 15em;
+  height: 2em;
+}
+
+#decisionGraph {
+  border: 1px solid white;
+  width: 25em;
+  height: 30em;
+  grid-area: 2 / 1 / 3 / 3;
+  overflow: hidden;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  background-color: #1e1e1e;
+}
+
+#decisionGraph.dragging {
+  cursor: grabbing;
+}
+
+#decisionGraph svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color: #213547;
+    background-color: #ffffff;
+  }
+  a:hover {
+    color: #747bff;
+  }
+  button {
+    background-color: #f9f9f9;
+  }
+}

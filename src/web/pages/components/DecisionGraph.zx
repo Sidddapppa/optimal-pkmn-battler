@@ -1,0 +1,24 @@
+pub const DecisionGraphProps = struct {
+    status: []const u8 = "",
+    tree_svg: []const u8 = "",
+};
+
+pub fn DecisionGraph(allocator: zx.Allocator, props: DecisionGraphProps) zx.Component {
+    return (
+        <div @allocator={allocator}>
+            <h3 class="title">Decision Tree</h3>
+            <div class="generate-settings">
+                <form id="generateTreeForm" method="POST" action="/">
+                    <input type="hidden" name="intent" value="generate" />
+                    <input class="button" type="submit" value="Generate Tree" />
+                </form>
+                <span id="treeStatus" class="status">{props.status}</span>
+                <div id="decisionGraph" @escaping={.none}>
+                    {props.tree_svg}
+                </div>
+            </div>
+        </div>
+    );
+}
+
+const zx = @import("zx");

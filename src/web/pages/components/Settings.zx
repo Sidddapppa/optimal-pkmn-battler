@@ -1,0 +1,9 @@
+pub fn Settings(allocator: zx.Allocator) zx.Component {
+    return (
+        <div @allocator={allocator}>
+            <h3>Settings</h3>
+        </div>
+    );
+}
+
+const zx = @import("zx");

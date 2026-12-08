@@ -8,20 +8,208 @@ const Move = pkmn.gen1.Move;
 pub const PokemonImport = struct {
     species: []const u8,
     dvs: struct { // Can't parse a JSON with less than 8 bits SMH
-        atk: u16,
-        def: u16,
-        spc: u16,
-        spe: u16,
-    },
+        atk: u16 = 15,
+        def: u16 = 15,
+        spc: u16 = 15,
+        spe: u16 = 15,
+    } = .{},
     exp: struct {
-        hp: u16,
-        atk: u16,
-        def: u16,
-        spc: u16,
-        spe: u16,
-    },
-    moves: [4][]const u8,
+        hp: u16 = 0xFFFF,
+        atk: u16 = 0xFFFF,
+        def: u16 = 0xFFFF,
+        spc: u16 = 0xFFFF,
+        spe: u16 = 0xFFFF,
+    } = .{},
+    moves: [4][]const u8 = .{ "", "", "", "" },
 };
+
+pub const ParseResult = struct {
+    valid: []PokemonImport,
+    invalid_species: [][]const u8,
+};
+
+pub fn isValidSpecies(species: []const u8) bool {
+    if (convert_species(species)) |s| return s != .None;
+    return false;
+}
+
+/// Normalize common Showdown display spellings into the Gen 1 enum key names.
+fn normalizeSpeciesName(raw: []const u8) []const u8 {
+    if (std.ascii.eqlIgnoreCase(raw, "mr. mime") or std.ascii.eqlIgnoreCase(raw, "mr mime")) return "MrMime";
+    if (std.ascii.eqlIgnoreCase(raw, "farfetch'd") or std.ascii.eqlIgnoreCase(raw, "farfetchd")) return "Farfetchd";
+    if (std.ascii.eqlIgnoreCase(raw, "nidoran-f") or std.ascii.eqlIgnoreCase(raw, "nidoran-female")) return "NidoranF";
+    if (std.ascii.eqlIgnoreCase(raw, "nidoran-m") or std.ascii.eqlIgnoreCase(raw, "nidoran-male")) return "NidoranM";
+    return raw;
+}
+
+/// Format `/sprites/gen1/<filename>` for a Gen 1 `Species` into `buf`.
+pub fn spritePathForSpecies(species: Species, buf: []u8) []const u8 {
+    return switch (species) {
+        .Farfetchd => std.fmt.bufPrint(buf, "/sprites/gen1/farfetch'd.PNG", .{}) catch "/sprites/gen1/farfetch'd.PNG",
+        .MrMime => std.fmt.bufPrint(buf, "/sprites/gen1/mr.mime.PNG", .{}) catch "/sprites/gen1/mr.mime.PNG",
+        .NidoranF => std.fmt.bufPrint(buf, "/sprites/gen1/nidoran-female.PNG", .{}) catch "/sprites/gen1/nidoran-female.PNG",
+        .NidoranM => std.fmt.bufPrint(buf, "/sprites/gen1/nidoran-male.PNG", .{}) catch "/sprites/gen1/nidoran-male.PNG",
+        else => blk: {
+            const name = @tagName(species);
+            const prefix = "/sprites/gen1/";
+            const suffix = ".PNG";
+            const total = prefix.len + name.len + suffix.len;
+            if (total > buf.len) break :blk "";
+            @memcpy(buf[0..prefix.len], prefix);
+            for (name, 0..) |c, i| {
+                buf[prefix.len + i] = std.ascii.toLower(c);
+            }
+            @memcpy(buf[prefix.len + name.len .. total], suffix);
+            break :blk buf[0..total];
+        },
+    };
+}
+
+/// Format `/sprites/gen1/<filename>` for a species name string into `buf`.
+pub fn spritePathFromName(species_name: []const u8, buf: []u8) []const u8 {
+    const normalized = normalizeSpeciesName(std.mem.trim(u8, species_name, " \t\r\n"));
+    if (convert_species(normalized)) |species| {
+        if (species != .None) return spritePathForSpecies(species, buf);
+    }
+    const prefix = "/sprites/gen1/";
+    const suffix = ".PNG";
+    const total = prefix.len + normalized.len + suffix.len;
+    if (total > buf.len) return "";
+    @memcpy(buf[0..prefix.len], prefix);
+    for (normalized, 0..) |c, i| {
+        buf[prefix.len + i] = std.ascii.toLower(c);
+    }
+    @memcpy(buf[prefix.len + normalized.len .. total], suffix);
+    return buf[0..total];
+}
+
+pub fn parseTeam(format: []const u8, text: []const u8, alloc: std.mem.Allocator) !ParseResult {
+    const trimmed = std.mem.trim(u8, text, " \t\r\n");
+    if (trimmed.len == 0) {
+        return .{ .valid = &.{}, .invalid_species = &.{} };
+    }
+    if (std.mem.eql(u8, format, "Normal")) {
+        return parseNormal(text, alloc);
+    } else if (std.mem.eql(u8, format, "JSON")) {
+        return parseJson(trimmed, alloc);
+    } else {
+        // Packed format is not yet implemented (matches previous Svelte placeholder)
+        return .{ .valid = &.{}, .invalid_species = &.{} };
+    }
+}
+
+pub fn parseNormal(text: []const u8, alloc: std.mem.Allocator) !ParseResult {
+    var valid: std.ArrayList(PokemonImport) = .empty;
+    var invalid: std.ArrayList([]const u8) = .empty;
+
+    var current: PokemonImport = .{ .species = "" };
+    var move_idx: usize = 0;
+
+    var line_it = std.mem.splitScalar(u8, text, '\n');
+    while (line_it.next()) |raw_line| {
+        const line = std.mem.trim(u8, raw_line, " \t\r");
+        if (line.len == 0) {
+            try flushPokemon(&current, &move_idx, &valid, &invalid, alloc);
+            continue;
+        }
+
+        if (std.mem.startsWith(u8, line, "IVs:")) {
+            const rest = std.mem.trim(u8, line["IVs:".len..], " \t");
+            parseStatLine(rest, &current, true);
+        } else if (std.mem.startsWith(u8, line, "EXP:")) {
+            const rest = std.mem.trim(u8, line["EXP:".len..], " \t");
+            parseStatLine(rest, &current, false);
+        } else if (std.mem.startsWith(u8, line, "- ")) {
+            if (move_idx < 4) {
+                const move_name = std.mem.trim(u8, line[2..], " \t");
+                current.moves[move_idx] = try alloc.dupe(u8, move_name);
+                move_idx += 1;
+            }
+        } else if (current.species.len == 0) {
+            const before_at = if (std.mem.indexOfScalar(u8, line, '@')) |idx| line[0..idx] else line;
+            const species_trimmed = std.mem.trim(u8, before_at, " \t");
+            const normalized = normalizeSpeciesName(species_trimmed);
+            current.species = try alloc.dupe(u8, normalized);
+        }
+    }
+
+    try flushPokemon(&current, &move_idx, &valid, &invalid, alloc);
+
+    return .{
+        .valid = try valid.toOwnedSlice(alloc),
+        .invalid_species = try invalid.toOwnedSlice(alloc),
+    };
+}
+
+fn flushPokemon(
+    current: *PokemonImport,
+    move_idx: *usize,
+    valid: *std.ArrayList(PokemonImport),
+    invalid: *std.ArrayList([]const u8),
+    alloc: std.mem.Allocator,
+) !void {
+    if (current.species.len > 0) {
+        if (isValidSpecies(current.species)) {
+            try valid.append(alloc, current.*);
+        } else {
+            try invalid.append(alloc, current.species);
+        }
+    }
+    current.* = .{ .species = "" };
+    move_idx.* = 0;
+}
+
+fn parseStatLine(rest: []const u8, mon: *PokemonImport, is_iv: bool) void {
+    var part_it = std.mem.splitScalar(u8, rest, '/');
+    while (part_it.next()) |raw_part| {
+        const part = std.mem.trim(u8, raw_part, " \t");
+        if (part.len == 0) continue;
+        var tok_it = std.mem.tokenizeAny(u8, part, " \t");
+        const val_str = tok_it.next() orelse continue;
+        const stat_str = tok_it.next() orelse continue;
+        const val = std.fmt.parseInt(u16, val_str, 10) catch continue;
+
+        if (is_iv) {
+            if (std.ascii.eqlIgnoreCase(stat_str, "atk")) mon.dvs.atk = val else if (std.ascii.eqlIgnoreCase(stat_str, "def")) mon.dvs.def = val else if (std.ascii.eqlIgnoreCase(stat_str, "spc")) mon.dvs.spc = val else if (std.ascii.eqlIgnoreCase(stat_str, "spe")) mon.dvs.spe = val;
+        } else {
+            if (std.ascii.eqlIgnoreCase(stat_str, "hp")) mon.exp.hp = val else if (std.ascii.eqlIgnoreCase(stat_str, "atk")) mon.exp.atk = val else if (std.ascii.eqlIgnoreCase(stat_str, "def")) mon.exp.def = val else if (std.ascii.eqlIgnoreCase(stat_str, "spc")) mon.exp.spc = val else if (std.ascii.eqlIgnoreCase(stat_str, "spe")) mon.exp.spe = val;
+        }
+    }
+}
+
+pub fn parseJson(text: []const u8, alloc: std.mem.Allocator) !ParseResult {
+    var valid: std.ArrayList(PokemonImport) = .empty;
+    var invalid: std.ArrayList([]const u8) = .empty;
+
+    const parsed = json.parseFromSlice(
+        []PokemonImport,
+        alloc,
+        text,
+        .{ .allocate = .alloc_always, .ignore_unknown_fields = true },
+    ) catch {
+        try invalid.append(alloc, "Invalid JSON");
+        return .{
+            .valid = try valid.toOwnedSlice(alloc),
+            .invalid_species = try invalid.toOwnedSlice(alloc),
+        };
+    };
+
+    for (parsed.value) |raw_mon| {
+        var mon = raw_mon;
+        const normalized = normalizeSpeciesName(std.mem.trim(u8, mon.species, " \t\r\n"));
+        mon.species = try alloc.dupe(u8, normalized);
+        if (isValidSpecies(mon.species)) {
+            try valid.append(alloc, mon);
+        } else {
+            try invalid.append(alloc, mon.species);
+        }
+    }
+
+    return .{
+        .valid = try valid.toOwnedSlice(alloc),
+        .invalid_species = try invalid.toOwnedSlice(alloc),
+    };
+}
 
 pub fn convert_species(species: []const u8) ?Species {
     const string_to_enum = std.StaticStringMap(Species).initComptime(.{
@@ -353,4 +541,64 @@ pub fn convert_move(move: []const u8) ?Move {
     });
 
     return string_to_enum.get(move);
+}
+
+
+test "parseNormal handles CRLF, IVs, EXP, moves, and invalid species" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+
+    const sample =
+        "Articuno\r\n" ++
+        "IVs: 12 Atk / 10 Def / 14 Spc / 15 Spe\r\n" ++
+        "EXP: 1000 HP / 2000 Atk\r\n" ++
+        "- Ice Beam\r\n" ++
+        "- Growl\r\n" ++
+        "\r\n" ++
+        "Mudkip\r\n" ++
+        "- Tackle\r\n" ++
+        "\r\n" ++
+        "Mr. Mime\r\n" ++
+        "- Psychic\r\n";
+
+    const res = try parseNormal(sample, alloc);
+    try std.testing.expectEqual(@as(usize, 2), res.valid.len);
+    try std.testing.expectEqualStrings("Articuno", res.valid[0].species);
+    try std.testing.expectEqual(@as(u16, 12), res.valid[0].dvs.atk);
+    try std.testing.expectEqual(@as(u16, 10), res.valid[0].dvs.def);
+    try std.testing.expectEqual(@as(u16, 14), res.valid[0].dvs.spc);
+    try std.testing.expectEqual(@as(u16, 15), res.valid[0].dvs.spe);
+    try std.testing.expectEqual(@as(u16, 1000), res.valid[0].exp.hp);
+    try std.testing.expectEqual(@as(u16, 2000), res.valid[0].exp.atk);
+    try std.testing.expectEqualStrings("Ice Beam", res.valid[0].moves[0]);
+    try std.testing.expectEqualStrings("Growl", res.valid[0].moves[1]);
+
+    try std.testing.expectEqualStrings("MrMime", res.valid[1].species);
+    try std.testing.expectEqual(@as(usize, 1), res.invalid_species.len);
+    try std.testing.expectEqualStrings("Mudkip", res.invalid_species[0]);
+}
+
+test "spritePathForSpecies handles special Gen 1 filenames" {
+    var buf: [64]u8 = undefined;
+    try std.testing.expectEqualStrings("/sprites/gen1/articuno.PNG", spritePathForSpecies(.Articuno, &buf));
+    try std.testing.expectEqualStrings("/sprites/gen1/mr.mime.PNG", spritePathForSpecies(.MrMime, &buf));
+    try std.testing.expectEqualStrings("/sprites/gen1/farfetch'd.PNG", spritePathForSpecies(.Farfetchd, &buf));
+    try std.testing.expectEqualStrings("/sprites/gen1/nidoran-female.PNG", spritePathForSpecies(.NidoranF, &buf));
+    try std.testing.expectEqualStrings("/sprites/gen1/nidoran-male.PNG", spritePathForSpecies(.NidoranM, &buf));
+}
+
+test "parseJson parses valid and invalid pokemon" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+
+    const json_input =
+        \\[{"species":"Jynx","moves":["Ice Beam","","",""]},{"species":"Torchic","moves":["Ember","","",""]}]
+    ;
+    const res = try parseJson(json_input, alloc);
+    try std.testing.expectEqual(@as(usize, 1), res.valid.len);
+    try std.testing.expectEqualStrings("Jynx", res.valid[0].species);
+    try std.testing.expectEqual(@as(usize, 1), res.invalid_species.len);
+    try std.testing.expectEqualStrings("Torchic", res.invalid_species[0]);
 }

@@ -1,0 +1,66 @@
+pub fn Page(ctx: zx.PageContext) !zx.Component {
+    if (ctx.request.method == .POST) {
+        const form = ctx.request.formData();
+        const intent = form.get("intent") orelse "";
+        if (std.mem.eql(u8, intent, "import")) {
+            const p_format = form.get("playerFormat") orelse "Normal";
+            const e_format = form.get("enemyFormat") orelse "Normal";
+            const p_import = form.get("playerImport") orelse "";
+            const e_import = form.get("enemyImport") orelse "";
+            try state.importBoxes(ctx.io, p_format, p_import, e_format, e_import);
+        } else if (std.mem.eql(u8, intent, "generate")) {
+            const lead_str = form.get("lead") orelse "0";
+            const lead = std.fmt.parseInt(u8, lead_str, 10) catch 0;
+            try state.generateTree(ctx.io, lead);
+        }
+    }
+
+    const snap = try state.snapshot(ctx.io, ctx.arena);
+
+    return (
+        <main @allocator={ctx.arena}>
+            <div class="container">
+                <div class="import">
+                    <Import
+                        player_format={snap.player_format}
+                        enemy_format={snap.enemy_format}
+                        player_raw={snap.player_raw}
+                        enemy_raw={snap.enemy_raw}
+                        invalid_player={snap.invalid_player}
+                        invalid_enemy={snap.invalid_enemy}
+                    />
+                </div>
+                <div class="boxes">
+                    <Box mons={snap.player_box} box_type="player" />
+                    <Box mons={snap.enemy_box} box_type="enemy" />
+                </div>
+                <div class="settings">
+                    <Settings />
+                </div>
+                <div class="editor">
+                    <Editor />
+                </div>
+                <div class="decision-tree">
+                    <DecisionGraph
+                        status={snap.status_message}
+                        tree_svg={snap.tree_svg}
+                    />
+                </div>
+            </div>
+        </main>
+    );
+}
+
+pub const options: zx.PageOptions = .{
+    .methods = &.{ .GET, .POST },
+};
+
+const std = @import("std");
+const zx = @import("zx");
+const state = @import("battler_state");
+
+const Import = @import("./components/Import.zx").Import;
+const Box = @import("./components/Box.zx").Box;
+const Settings = @import("./components/Settings.zx").Settings;
+const Editor = @import("./components/Editor.zx").Editor;
+const DecisionGraph = @import("./components/DecisionGraph.zx").DecisionGraph;
